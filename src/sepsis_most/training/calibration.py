@@ -41,4 +41,7 @@ def isotonic_apply(knots_x, knots_y, x):
             or np.any(knots_x[1:] <= knots_x[:-1])
             or np.any(knots_y[1:] < knots_y[:-1] - 1e-12)):
         raise ValueError("calibration knots must be finite aligned vectors with strictly increasing inputs and non-decreasing outputs")
+    x = np.asarray(x, dtype=float)
+    if not np.isfinite(x).all():
+        raise ValueError("calibration predictions must be finite")
     return np.interp(x, knots_x, knots_y)
