@@ -14,5 +14,11 @@ from ...constants import N_ORGANS
 
 def coupling_matrix(precedence: np.ndarray) -> np.ndarray:
     """Column-normalise the 6 x 6 organ block of the precedence matrix."""
-    prec = np.asarray(precedence)[:N_ORGANS, :N_ORGANS].astype("float32")
+    precedence = np.asarray(precedence)
+    if (precedence.ndim != 2 or precedence.shape[0] != precedence.shape[1]
+            or precedence.shape[0] < N_ORGANS):
+        raise ValueError("precedence must be a square matrix containing all organ nodes")
+    prec = precedence[:N_ORGANS, :N_ORGANS].astype("float32")
+    if not np.isfinite(prec).all() or np.any(prec < 0):
+        raise ValueError("organ precedence weights must be finite and non-negative")
     return prec / (prec.sum(0, keepdims=True) + 1e-8)
