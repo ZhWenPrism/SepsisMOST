@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +26,28 @@ from sepsis_most.constants import ORGANS
 from sepsis_most.graph import SOFAEGraph
 from sepsis_most.training import (SepsisMOSTEnsemble, Standardiser, TrainingConfig, isotonic_fit,
                                   load_cohort, resolve_device, stratified_split, train_network, validate_split_indices)
+
+
+def save_training_metadata(out, train, val, test, summary) -> None:
+    out = Path(out)
+    staged = []
+    try:
+        split_path = out.with_suffix(".split.npz")
+        with tempfile.NamedTemporaryFile(mode="w+b", dir=out.parent, prefix=f".{split_path.name}.",
+                                         suffix=".tmp", delete=False) as handle:
+            staged.append((Path(handle.name), split_path))
+            np.savez(handle, train=train, val=val, test=test)
+        summary_path = out.with_suffix(".summary.json")
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=out.parent,
+                                         prefix=f".{summary_path.name}.", suffix=".tmp",
+                                         delete=False) as handle:
+            staged.append((Path(handle.name), summary_path))
+            handle.write(json.dumps(summary, indent=2))
+        for temporary, destination in staged:
+            temporary.replace(destination)
+    finally:
+        for temporary, _ in staged:
+            temporary.unlink(missing_ok=True)
 
 
 def main() -> None:
@@ -77,8 +100,7 @@ def main() -> None:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     ens.save(out)
-    np.savez(out.with_suffix(".split.npz"), train=tr, val=va, test=te)
-    out.with_suffix(".summary.json").write_text(json.dumps(summary, indent=2))
+    save_training_metadata(out, tr, va, te, summary)
     print(f"saved {out}, {out.with_suffix('.split.npz')} and {out.with_suffix('.summary.json')}")
 
 

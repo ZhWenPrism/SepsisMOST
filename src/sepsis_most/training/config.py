@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, field, fields
 from numbers import Integral
 from pathlib import Path
 
+from ..constants import N_ORGANS
 from ..objectives import LossWeights
 
 
@@ -25,6 +26,20 @@ class ModelConfig:
     dropout: float = 0.15
 
     def __post_init__(self):
+        for name in ("d_model", "d_state", "d_static", "expert_hidden", "kernel_size"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, Integral) or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+            setattr(self, name, int(value))
+        if (not isinstance(self.tcn_dilations, (list, tuple))
+                or any(isinstance(v, bool) or not isinstance(v, Integral) or v < 1
+                       for v in self.tcn_dilations)):
+            raise ValueError("tcn_dilations must contain positive integers")
+        self.tcn_dilations = tuple(map(int, self.tcn_dilations))
+        if (isinstance(self.top_k, bool) or not isinstance(self.top_k, Integral)
+                or not 1 <= self.top_k <= N_ORGANS):
+            raise ValueError("top_k must be an integer between one and the organ count")
+        self.top_k = int(self.top_k)
         if not isfinite(self.dropout) or not 0 <= self.dropout <= 1:
             raise ValueError("dropout must be finite and in [0, 1]")
 
@@ -112,8 +127,34 @@ class TrainingConfig:
     @classmethod
     def from_yaml(cls, path) -> "TrainingConfig":
         import yaml
+        class ConfigLoader(yaml.SafeLoader):
+            def construct_mapping(self, node, deep=False):
+                keys = set()
+                for key_node, _ in node.value:
+                    if key_node.tag == "tag:yaml.org,2002:merge":
+                        continue
+                    key = self.construct_object(key_node, deep=deep)
+                    try:
+                        if key in keys:
+                            raise ValueError(f"duplicate configuration key: {key!r}")
+                        keys.add(key)
+                    except TypeError as exc:
+                        raise ValueError("configuration keys must be hashable") from exc
+                return super().construct_mapping(node, deep=deep)
+
+        def check_acyclic(value, active):
+            if not isinstance(value, (dict, list)):
+                return
+            if id(value) in active:
+                raise ValueError("configuration must not contain recursive aliases")
+            active.add(id(value))
+            for item in value.values() if isinstance(value, dict) else value:
+                check_acyclic(item, active)
+            active.remove(id(value))
+
         with open(Path(path), encoding="utf-8") as f:
-            data = yaml.safe_load(f)
+            data = yaml.load(f, Loader=ConfigLoader)
+        check_acyclic(data, set())
         return cls.from_dict({} if data is None else data)
 
     def to_dict(self) -> dict:

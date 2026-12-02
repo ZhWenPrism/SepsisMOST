@@ -65,7 +65,7 @@ class SepsisMOSTEnsemble:
         """
         if isinstance(batch_size, (bool, np.bool_)) or not isinstance(batch_size, Integral) or batch_size < 1:
             raise ValueError("batch_size must be a positive integer")
-        X, S = np.asarray(X, np.float32), np.asarray(S, np.float32)
+        X, S = np.asarray(X), np.asarray(S)
         if (X.ndim != 3 or S.ndim != 2 or len(X) != len(S) or not X.shape[1]
                 or X.shape[2] != len(self.standardiser.mu) or S.shape[1] != len(self.standardiser.smu)):
             raise ValueError("inputs must be aligned temporal and static matrices with the fitted feature widths")
@@ -77,20 +77,30 @@ class SepsisMOSTEnsemble:
             if calibrated:
                 out["cif_7d_calibrated"] = np.empty((0, N_ORGANS), dtype=float)
             return out
-        Xn, Sn = self.standardiser.transform_for_scoring(X, S)
         for model in self.members:
             model.to(device).eval()
         out = None
-        for a in range(0, len(Xn), batch_size):
-            xb = torch.as_tensor(Xn[a:a + batch_size], dtype=torch.float32, device=device)
-            sb = torch.as_tensor(Sn[a:a + batch_size], dtype=torch.float32, device=device)
-            predictions = [model.predict(xb, sb) for model in self.members]
-            batch_cif = np.mean([c.cpu().numpy() for c, _ in predictions], axis=0)
-            batch_prob = np.mean([p.cpu().numpy() for _, p in predictions], axis=0)
+        for a in range(0, len(X), batch_size):
+            Xn, Sn = self.standardiser.transform_for_scoring(
+                np.asarray(X[a:a + batch_size], np.float32),
+                np.asarray(S[a:a + batch_size], np.float32))
+            xb = torch.as_tensor(Xn, dtype=torch.float32, device=device)
+            sb = torch.as_tensor(Sn, dtype=torch.float32, device=device)
+            predictions = []
+            for model in self.members:
+                cif, prob = model.predict(xb, sb)
+                cif, prob = cif.cpu().numpy(), prob.cpu().numpy()
+                if (cif.shape != (len(xb), N_ORGANS, len(self.bin_edges))
+                        or prob.shape != (len(xb), len(ADVERSE_EVENTS))
+                        or not np.isfinite(cif).all() or not np.isfinite(prob).all()):
+                    raise ValueError("member predictions must be finite and align with batch rows, organs and bins")
+                predictions.append((cif, prob))
+            batch_cif = np.mean([c for c, _ in predictions], axis=0)
+            batch_prob = np.mean([p for _, p in predictions], axis=0)
             if out is None:
                 out = {
-                    "cif": np.empty((len(Xn), *batch_cif.shape[1:]), dtype=batch_cif.dtype),
-                    "event_prob": np.empty((len(Xn), *batch_prob.shape[1:]), dtype=batch_prob.dtype),
+                    "cif": np.empty((len(X), *batch_cif.shape[1:]), dtype=batch_cif.dtype),
+                    "event_prob": np.empty((len(X), *batch_prob.shape[1:]), dtype=batch_prob.dtype),
                 }
             out["cif"][a:a + len(xb)] = batch_cif
             out["event_prob"][a:a + len(xb)] = batch_prob
