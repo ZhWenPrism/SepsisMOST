@@ -1,4 +1,7 @@
 """Synthetic inputs shared by the tests. No patient data are used."""
+import importlib.util
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -49,3 +52,12 @@ def cohort_files(tmp_path):
 @pytest.fixture
 def onsets():
     return synthetic_onsets()
+
+
+@pytest.fixture
+def graph_cli():
+    path = Path(__file__).resolve().parents[1] / "scripts" / "build" / "build_sofae_graph.py"
+    spec = importlib.util.spec_from_file_location("graph_cli_under_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module

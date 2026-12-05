@@ -44,6 +44,10 @@ def _onset_values(onsets: pd.DataFrame, columns: tuple[str, ...]) -> tuple[np.nd
     times = onsets[list(columns)]
     datetime = [pd.api.types.is_datetime64_any_dtype(times[c]) for c in columns]
     if all(datetime):
+        awareness = {isinstance(times[c].dtype, pd.DatetimeTZDtype)
+                     for c in columns if times[c].notna().any()}
+        if len(awareness) > 1:
+            raise ValueError("onset datetime columns must have consistent timezone awareness")
         return np.stack([times[c].to_numpy(dtype="datetime64[ns]") for c in columns], axis=1), True
     if any(datetime):
         raise ValueError("onset columns must all be datetime values or all numeric hours")
@@ -63,9 +67,12 @@ def add_mods_onset(onsets: pd.DataFrame) -> pd.DataFrame:
     fewer than two organs failed.
     """
     table = onsets.copy()
-    values, _ = _onset_values(table, ORGANS)
+    values, datetime = _onset_values(table, ORGANS)
     ordered = np.sort(values, axis=1)                 # missing values sort last
-    table["mods"] = ordered[:, 1]
+    if datetime and any(isinstance(table[c].dtype, pd.DatetimeTZDtype) for c in ORGANS):
+        table["mods"] = pd.to_datetime(ordered[:, 1], utc=True)
+    else:
+        table["mods"] = ordered[:, 1]
     return table
 
 
