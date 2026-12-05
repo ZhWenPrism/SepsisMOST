@@ -54,7 +54,13 @@ def main() -> None:
     table = table[INPUT_COLUMNS].copy()
     if args.datetime:
         for c in INPUT_COLUMNS:
-            table[c] = pd.to_datetime(table[c], errors="coerce")
+            try:
+                table[c] = pd.to_datetime(table[c], errors="raise")
+            except (ValueError, TypeError, OverflowError):
+                try:
+                    table[c] = pd.to_datetime(table[c], errors="raise", format="mixed")
+                except (ValueError, TypeError, OverflowError):
+                    raise ValueError(f"invalid datetime onset column: {c}") from None
 
     graph = build_sofae_graph(table, min_support=args.min_support, dim=args.dim)
     out = Path(args.out)
