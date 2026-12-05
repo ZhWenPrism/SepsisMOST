@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import tempfile
 
 import numpy as np
 import pandas as pd
@@ -63,13 +64,23 @@ class SOFAEGraph:
         return edges.sort_values(["relation", "weight"], ascending=[True, False]).reset_index(drop=True)
 
     def save(self, path) -> None:
+        path = Path(path)
         r = self.relations
-        np.savez_compressed(
-            Path(path), nodes=np.array(self.nodes), embeddings=self.embeddings,
-            singular_values=self.singular_values, min_support=np.array(self.min_support),
-            R_prec=r.precedence, R_co=r.cooccurrence, R_tr=r.trigger,
-            S_prec=r.support_precedence, S_co=r.support_cooccurrence, S_tr=r.support_trigger,
-            counts=r.counts)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}.",
+                                             suffix=".tmp", delete=False) as stream:
+                temporary = Path(stream.name)
+                np.savez_compressed(
+                    stream, nodes=np.array(self.nodes), embeddings=self.embeddings,
+                    singular_values=self.singular_values, min_support=np.array(self.min_support),
+                    R_prec=r.precedence, R_co=r.cooccurrence, R_tr=r.trigger,
+                    S_prec=r.support_precedence, S_co=r.support_cooccurrence, S_tr=r.support_trigger,
+                    counts=r.counts)
+            temporary.replace(path)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
 
     @classmethod
     def load(cls, path) -> "SOFAEGraph":
