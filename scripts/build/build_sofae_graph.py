@@ -17,6 +17,8 @@ list (.csv).
 from __future__ import annotations
 
 import argparse
+from collections import Counter
+import csv
 from pathlib import Path
 
 import pandas as pd
@@ -37,7 +39,15 @@ def main() -> None:
     args = ap.parse_args()
 
     path = Path(args.onsets)
-    table = pd.read_parquet(path) if path.suffix in (".parquet", ".pq") else pd.read_csv(path)
+    if path.suffix in (".parquet", ".pq"):
+        table = pd.read_parquet(path)
+    else:
+        with path.open("r", encoding="utf-8-sig", newline="") as stream:
+            header = next(csv.reader(stream), [])
+        duplicates = [name for name, count in Counter(header).items() if count > 1]
+        if duplicates:
+            raise ValueError(f"duplicate onset CSV columns: {duplicates}")
+        table = pd.read_csv(path)
     missing = [c for c in INPUT_COLUMNS if c not in table.columns]
     if missing:
         raise SystemExit(f"missing columns: {missing}")
