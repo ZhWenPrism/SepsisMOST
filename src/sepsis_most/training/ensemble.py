@@ -94,6 +94,11 @@ class SepsisMOSTEnsemble:
                         or prob.shape != (len(xb), len(ADVERSE_EVENTS))
                         or not np.isfinite(cif).all() or not np.isfinite(prob).all()):
                     raise ValueError("member predictions must be finite and align with batch rows, organs and bins")
+                tolerance = 1e-6
+                if (np.any(cif < -tolerance) or np.any(cif > 1 + tolerance)
+                        or np.any(cif[..., 1:] < cif[..., :-1] - tolerance)
+                        or np.any(prob < -tolerance) or np.any(prob > 1 + tolerance)):
+                    raise ValueError("member predictions must be probabilities with non-decreasing organ CIFs")
                 predictions.append((cif, prob))
             batch_cif = np.mean([c for c, _ in predictions], axis=0)
             batch_prob = np.mean([p for _, p in predictions], axis=0)

@@ -7,7 +7,7 @@ from __future__ import annotations
 from math import isfinite
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field, fields
-from numbers import Integral
+from numbers import Integral, Real
 from pathlib import Path
 
 from ..constants import N_ORGANS
@@ -163,5 +163,11 @@ class TrainingConfig:
                 return {k: plain(x) for k, x in v.items()}
             if isinstance(v, (list, tuple)):
                 return [plain(x) for x in v]
+            if isinstance(v, bool):
+                return v
+            if isinstance(v, Integral):
+                return int(v)
+            if isinstance(v, Real):
+                return float(v)
             return v
         return plain(asdict(self))
