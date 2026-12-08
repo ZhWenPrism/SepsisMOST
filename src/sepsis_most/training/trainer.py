@@ -89,9 +89,11 @@ def train_network(seed: int, Xn: np.ndarray, Sn: np.ndarray, data: CohortTensors
             sofa_mean = Xt[bb][:, :, :N_ORGANS].mean(1)              # un-augmented SOFA-2 domain scores
             loss = joint_objective(out, cause[bb], ebin[bb], atr[bb], etime[bb], evt[bb],
                                    events[bb], sofa_mean, cfg.loss)
+            if not torch.isfinite(loss):
+                raise ValueError("training loss must be finite")
             opt.zero_grad()
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), oc.grad_clip)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), oc.grad_clip, error_if_nonfinite=True)
             opt.step()
         sched.step()
 
