@@ -15,6 +15,8 @@ import torch.nn.functional as F
 
 
 def _log_decode(logits):
+    if logits.dtype in (torch.float16, torch.bfloat16):
+        logits = logits.float()
     log_pr = F.log_softmax(logits, dim=-1)
     logs = log_pr[..., 2]
     pre = torch.cat([torch.zeros_like(logs[..., :1]),

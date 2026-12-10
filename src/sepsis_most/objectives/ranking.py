@@ -15,6 +15,8 @@ from ..constants import N_ORGANS
 
 def ranking_loss(cif_h, etime, evt, atrisk, sigma: float = 0.1):
     """cif_h: (B, 6) CIF at the horizon; etime, evt, atrisk: (B, 6)."""
+    if cif_h.dtype in (torch.float16, torch.bfloat16):
+        cif_h = cif_h.float()
     loss = cif_h.new_zeros(())
     cnt = 0
     for k in range(N_ORGANS):
