@@ -52,9 +52,15 @@ def joint_objective(out, cause, ebin, atrisk, etime, evt, events, sofa_mean,
     """
     nll = sum(cr_nll(out["cr_logits"][:, k], cause[:, k], ebin[:, k], atrisk[:, k])
               for k in range(N_ORGANS))
-    cif_h = torch.stack([cumulative_incidence(out["cr_logits"][:, k])[:, -1]
-                         for k in range(N_ORGANS)], 1)
-    return (nll + w.rank * ranking_loss(cif_h, etime, evt, atrisk, sigma=w.rank_sigma)
-            + w.lb * out["load_balance"]
-            + w.syn * F.binary_cross_entropy_with_logits(out["event_logits"], events)
-            + w.spec * specialisation_loss(out["route"], sofa_mean, tau=w.spec_tau))
+    loss = nll
+    if w.rank:
+        cif_h = torch.stack([cumulative_incidence(out["cr_logits"][:, k])[:, -1]
+                             for k in range(N_ORGANS)], 1)
+        loss = loss + w.rank * ranking_loss(cif_h, etime, evt, atrisk, sigma=w.rank_sigma)
+    if w.lb:
+        loss = loss + w.lb * out["load_balance"]
+    if w.syn:
+        loss = loss + w.syn * F.binary_cross_entropy_with_logits(out["event_logits"], events)
+    if w.spec:
+        loss = loss + w.spec * specialisation_loss(out["route"], sofa_mean, tau=w.spec_tau)
+    return loss
