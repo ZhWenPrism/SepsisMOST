@@ -29,5 +29,5 @@ def test_ranking_accumulates_half_precision_pairs_in_float32():
 
     assert loss.dtype == torch.float32
     assert torch.isfinite(loss)
-    torch.testing.assert_close(loss, torch.exp(torch.tensor(10.0, dtype=torch.float16)).float())
+    torch.testing.assert_close(loss, torch.exp(torch.tensor(10.0)))
     assert torch.isfinite(risks.grad).all()
