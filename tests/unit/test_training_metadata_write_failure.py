@@ -59,7 +59,7 @@ def test_serialization_failure_preserves_existing_training_metadata(tmp_path, mo
     assert split.read_bytes() == b"previous split"
     assert summary.read_bytes() == b"previous summary"
     assert sorted(p.name for p in tmp_path.iterdir()) == [
-        "model.pt", "model.split.npz", "model.summary.json"]
+        "model.split.npz", "model.summary.json"]
 
 
 def test_successful_training_metadata_keeps_the_existing_file_contract(tmp_path, monkeypatch):

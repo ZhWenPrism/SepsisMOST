@@ -17,37 +17,35 @@ from __future__ import annotations
 
 import argparse
 import json
-import tempfile
 from pathlib import Path
 
 import numpy as np
 
+from sepsis_most.training.artifacts import staged_outputs
 from sepsis_most.constants import ORGANS
 from sepsis_most.graph import SOFAEGraph
 from sepsis_most.training import (SepsisMOSTEnsemble, Standardiser, TrainingConfig, isotonic_fit,
                                   load_cohort, resolve_device, stratified_split, train_network, validate_split_indices)
 
 
+def _write_metadata(split, summary_path, train, val, test, summary):
+    with split.open("wb") as stream:
+        np.savez(stream, train=train, val=val, test=test)
+    summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
+
 def save_training_metadata(out, train, val, test, summary) -> None:
     out = Path(out)
-    staged = []
-    try:
-        split_path = out.with_suffix(".split.npz")
-        with tempfile.NamedTemporaryFile(mode="w+b", dir=out.parent, prefix=f".{split_path.name}.",
-                                         suffix=".tmp", delete=False) as handle:
-            staged.append((Path(handle.name), split_path))
-            np.savez(handle, train=train, val=val, test=test)
-        summary_path = out.with_suffix(".summary.json")
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=out.parent,
-                                         prefix=f".{summary_path.name}.", suffix=".tmp",
-                                         delete=False) as handle:
-            staged.append((Path(handle.name), summary_path))
-            handle.write(json.dumps(summary, indent=2))
-        for temporary, destination in staged:
-            temporary.replace(destination)
-    finally:
-        for temporary, _ in staged:
-            temporary.unlink(missing_ok=True)
+    with staged_outputs((out.with_suffix(".split.npz"), out.with_suffix(".summary.json"))) as paths:
+        _write_metadata(*paths, train, val, test, summary)
+
+
+def save_training_run(out, ensemble, train, val, test, summary) -> None:
+    out = Path(out)
+    targets = (out, out.with_suffix(".split.npz"), out.with_suffix(".summary.json"))
+    with staged_outputs(targets) as paths:
+        ensemble.save(paths[0])
+        _write_metadata(*paths[1:], train, val, test, summary)
 
 
 def main() -> None:
@@ -99,8 +97,7 @@ def main() -> None:
 
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    ens.save(out)
-    save_training_metadata(out, tr, va, te, summary)
+    save_training_run(out, ens, tr, va, te, summary)
     print(f"saved {out}, {out.with_suffix('.split.npz')} and {out.with_suffix('.summary.json')}")
 
 
