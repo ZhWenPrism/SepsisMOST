@@ -206,6 +206,8 @@ class Standardiser:
         non-finite standardised value is set to 0 (the training mean).
         """
         S = np.where(np.isnan(S), self.smu, S)
-        Xn, Sn = self.transform(X, S)
-        return (np.nan_to_num(Xn, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32),
-                np.nan_to_num(Sn, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32))
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            Xn, Sn = self.transform(X, S)
+            Xn, Sn = Xn.astype(np.float32), Sn.astype(np.float32)
+        return (np.nan_to_num(Xn, nan=0.0, posinf=0.0, neginf=0.0),
+                np.nan_to_num(Sn, nan=0.0, posinf=0.0, neginf=0.0))
