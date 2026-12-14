@@ -36,6 +36,11 @@ class CohortTensors:
         return int(len(self.bin_edges))
 
 
+def _check_feature_dtypes(X, S) -> None:
+    if X.dtype.kind not in "iuf" or S.dtype.kind not in "iuf":
+        raise ValueError("X and S must contain real numeric features")
+
+
 def _check_stay_alignment(temporal, static, n: int) -> None:
     if "stay_id" in temporal.files and "stay_id" in static.files:
         left, right = temporal["stay_id"], static["stay_id"]
@@ -49,6 +54,7 @@ def load_scoring_inputs(temporal_path, static_path) -> tuple[np.ndarray, np.ndar
     """Read temporal and static features without requiring outcome labels."""
     with np.load(Path(temporal_path), allow_pickle=False) as temporal, np.load(Path(static_path), allow_pickle=False) as static:
         X, S = temporal["X"], static["S"]
+        _check_feature_dtypes(X, S)
         if X.ndim != 3 or S.ndim != 2 or len(X) != len(S):
             raise ValueError("temporal and static features must have aligned rows")
         _check_stay_alignment(temporal, static, len(X))
@@ -61,7 +67,9 @@ def load_cohort(temporal_path, static_path) -> CohortTensors:
         missing = [k for k in ("X", "bin_edges") + TEMPORAL_LABEL_KEYS if k not in z.files]
         if missing or "S" not in s.files:
             raise KeyError(f"missing arrays: {missing + ([] if 'S' in s.files else ['S'])}")
-        X, S = z["X"].astype(np.float32), s["S"].astype(np.float32)
+        X, S = z["X"], s["S"]
+        _check_feature_dtypes(X, S)
+        X, S = X.astype(np.float32), S.astype(np.float32)
         if X.ndim != 3 or S.ndim != 2 or not X.size or not S.size:
             raise ValueError("X and S must be non-empty temporal and static matrices")
         n = len(X)
@@ -174,6 +182,7 @@ class Standardiser:
     @classmethod
     def fit(cls, X, S, train_idx, n_raw: int = N_RAW_CHANNELS) -> "Standardiser":
         X, S = np.asarray(X), np.asarray(S)
+        _check_feature_dtypes(X, S)
         if X.ndim != 3 or S.ndim != 2 or len(X) != len(S) or not X.size or not S.size:
             raise ValueError("standardisation requires aligned non-empty temporal and static matrices")
         train_idx = np.asarray(train_idx)
