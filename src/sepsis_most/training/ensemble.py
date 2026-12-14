@@ -18,7 +18,7 @@ import torch
 from ..constants import N_ORGANS, ADVERSE_EVENTS
 from .calibration import isotonic_apply
 from .config import TrainingConfig
-from .data import Standardiser
+from .data import Standardiser, _check_feature_dtypes
 from .trainer import build_model
 
 CHECKPOINT_FORMAT = "sepsis-most/1"
@@ -66,6 +66,7 @@ class SepsisMOSTEnsemble:
         if isinstance(batch_size, (bool, np.bool_)) or not isinstance(batch_size, Integral) or batch_size < 1:
             raise ValueError("batch_size must be a positive integer")
         X, S = np.asarray(X), np.asarray(S)
+        _check_feature_dtypes(X, S)
         if (X.ndim != 3 or S.ndim != 2 or len(X) != len(S) or not X.shape[1]
                 or X.shape[2] != len(self.standardiser.mu) or S.shape[1] != len(self.standardiser.smu)):
             raise ValueError("inputs must be aligned temporal and static matrices with the fitted feature widths")
