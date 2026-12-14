@@ -187,12 +187,12 @@ class Standardiser:
                 or not 0 <= n_raw <= X.shape[-1]):
             raise ValueError("n_raw must be an integer between zero and the temporal feature count")
         flat = X[train_idx].reshape(-1, X.shape[-1])
-        mu = flat.mean(0)
-        sd = flat.std(0) + 1e-6
+        mu = flat.mean(0, dtype=np.float64).astype(np.result_type(flat.dtype, np.float32))
+        sd = (flat.std(0, dtype=np.float64) + 1e-6).astype(np.result_type(flat.dtype, np.float32))
         mu[:n_raw] = 0.0
         sd[:n_raw] = 1.0
-        smu = S[train_idx].mean(0)
-        ssd = S[train_idx].std(0) + 1e-6
+        smu = S[train_idx].mean(0, dtype=np.float64).astype(np.result_type(S.dtype, np.float32))
+        ssd = (S[train_idx].std(0, dtype=np.float64) + 1e-6).astype(np.result_type(S.dtype, np.float32))
         return cls(mu=mu, sd=sd, smu=smu, ssd=ssd)
 
     def transform(self, X, S):
