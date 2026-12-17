@@ -26,12 +26,15 @@ def ranking_loss(cif_h, etime, evt, atrisk, sigma: float = 0.1):
             continue
         r, t = cif_h[:, k], etime[:, k]
         ei = torch.where(e)[0]
-        ri, ti = r[ei].unsqueeze(1), t[ei].unsqueeze(1)
         rj, tj = r[m].unsqueeze(0), t[m].unsqueeze(0)
-        comparable = tj > ti
-        diff = (ri - rj)[comparable]
-        pair_loss = torch.exp(-diff / sigma)
-        numerator = pair_loss.sum(dtype=torch.promote_types(diff.dtype, torch.float32))
-        loss = loss + numerator / comparable.sum().clamp(min=1)
+        numerator = r.new_zeros((), dtype=torch.promote_types(r.dtype, torch.float32))
+        pairs = t.new_zeros((), dtype=torch.long)
+        for indices in ei.split(256):
+            ri, ti = r[indices].unsqueeze(1), t[indices].unsqueeze(1)
+            comparable = tj > ti
+            diff = (ri - rj)[comparable]
+            numerator = numerator + torch.exp(-diff / sigma).sum(dtype=numerator.dtype)
+            pairs = pairs + comparable.sum()
+        loss = loss + numerator / pairs.clamp(min=1)
         cnt += 1
     return loss / max(cnt, 1)
