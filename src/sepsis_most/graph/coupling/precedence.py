@@ -21,4 +21,8 @@ def coupling_matrix(precedence: np.ndarray) -> np.ndarray:
     prec = precedence[:N_ORGANS, :N_ORGANS].astype("float32")
     if not np.isfinite(prec).all() or np.any(prec < 0):
         raise ValueError("organ precedence weights must be finite and non-negative")
-    return prec / (prec.sum(0, keepdims=True) + 1e-8)
+    with np.errstate(over="ignore"):
+        totals = prec.sum(0, keepdims=True) + 1e-8
+    if not np.isfinite(totals).all():
+        return (prec.astype(np.float64) / (prec.sum(0, keepdims=True, dtype=np.float64) + 1e-8)).astype(np.float32)
+    return prec / totals

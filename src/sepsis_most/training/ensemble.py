@@ -48,10 +48,15 @@ class SepsisMOSTEnsemble:
         self.isotonic = None if isotonic is None else [
             (np.array(x, copy=True), np.array(y, copy=True)) for x, y in isotonic]
         if self.isotonic is not None:
-            if len(self.isotonic) != N_ORGANS:
-                raise ValueError("isotonic calibration requires one map per organ")
-            for knots_x, knots_y in self.isotonic:
-                isotonic_apply(knots_x, knots_y, np.empty(0))
+            self._validate_isotonic()
+
+    def _validate_isotonic(self):
+        if len(self.isotonic) != N_ORGANS:
+            raise ValueError("isotonic calibration requires one map per organ")
+        for knots_x, knots_y in self.isotonic:
+            isotonic_apply(knots_x, knots_y, np.empty(0))
+            if np.any(knots_y < 0) or np.any(knots_y > 1):
+                raise ValueError("isotonic calibration outputs must be probabilities in [0, 1]")
 
     @torch.no_grad()
     def predict(self, X, S, batch_size: int = 512, device: str = "cpu", calibrated: bool = False):
@@ -72,6 +77,8 @@ class SepsisMOSTEnsemble:
             raise ValueError("inputs must be aligned temporal and static matrices with the fitted feature widths")
         if calibrated and self.isotonic is None:
             raise ValueError("no isotonic maps were fitted for this model")
+        if calibrated:
+            self._validate_isotonic()
         if not len(X):
             out = {"cif": np.empty((0, N_ORGANS, len(self.bin_edges)), dtype=np.float32),
                    "event_prob": np.empty((0, len(ADVERSE_EVENTS)), dtype=np.float32)}

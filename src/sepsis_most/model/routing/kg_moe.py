@@ -42,6 +42,8 @@ class KGMoE(nn.Module):
         B, T, D = x.shape
         h = self.norm(x)
         logits = self.gate(h) + self.alpha * self.kg_gate(e_kg)
+        if logits.dtype in (torch.float16, torch.bfloat16):
+            logits = logits.float()
         probs = F.softmax(logits, dim=-1)                              # Eq. 9
         topv, topi = probs.topk(self.top_k, dim=-1)
         topv = topv / (topv.sum(-1, keepdim=True) + 1e-9)              # Eq. 10
