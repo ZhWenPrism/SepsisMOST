@@ -82,13 +82,14 @@ def load_cohort(temporal_path, static_path) -> CohortTensors:
         if (edges.ndim != 1 or not edges.size or not np.isfinite(edges).all()
                 or (edges <= 0).any() or (np.diff(edges) <= 0).any()):
             raise ValueError("bin_edges must be finite, positive and strictly increasing")
+        labels = {key: z[key] for key in TEMPORAL_LABEL_KEYS}
         for key in TEMPORAL_LABEL_KEYS:
-            values = z[key]
+            values = labels[key]
             expected = (n,) if key in ("death_h", "shock_h", "mods_h") else (n, 6)
             if values.shape != expected:
                 raise ValueError(f"{key} must have shape {expected}")
             if key == "etime":
-                active = values[z["atrisk"] == 1]
+                active = values[labels["atrisk"] == 1]
                 if not np.isfinite(active).all() or (active < 0).any():
                     raise ValueError("etime must contain finite non-negative event or censoring times for at-risk outcomes")
                 continue
@@ -98,15 +99,15 @@ def load_cohort(temporal_path, static_path) -> CohortTensors:
                 valid = np.isin(values, (-1, 0, 1) if key == "cause" else (0, 1)).all()
             if not valid:
                 raise ValueError(f"{key} contains invalid label codes")
-        active = z["atrisk"] == 1
-        if np.any((z["evt"][active] == 1) != (z["cause"][active] == 0)):
+        active = labels["atrisk"] == 1
+        if np.any((labels["evt"][active] == 1) != (labels["cause"][active] == 0)):
             raise ValueError("cause and evt must agree for at-risk organ outcomes")
         return CohortTensors(
             X=X, S=S,
-            atrisk=z["atrisk"].astype(np.int64), cause=z["cause"].astype(np.int64),
-            ebin=z["ebin"].astype(np.int64), evt=z["evt"].astype(np.int64),
-            etime=z["etime"].astype(np.float32),
-            events=np.stack([z["death_h"], z["shock_h"], z["mods_h"]], 1).astype(np.int64),
+            atrisk=labels["atrisk"].astype(np.int64), cause=labels["cause"].astype(np.int64),
+            ebin=labels["ebin"].astype(np.int64), evt=labels["evt"].astype(np.int64),
+            etime=labels["etime"].astype(np.float32),
+            events=np.stack([labels["death_h"], labels["shock_h"], labels["mods_h"]], 1).astype(np.int64),
             bin_edges=edges)
 
 
