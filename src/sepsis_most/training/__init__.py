@@ -1,7 +1,8 @@
 """Data interface, optimisation and inference of Sepsis-MOST."""
 from .calibration import isotonic_apply, isotonic_fit
 from .config import AugmentConfig, DataConfig, ModelConfig, OptimConfig, TrainingConfig
-from .data import CohortTensors, Standardiser, load_cohort, stratified_split, validate_split_indices
+from .data import CohortTensors, load_cohort, stratified_split, validate_split_indices
+from .standardisation import Standardiser
 from .ensemble import SepsisMOSTEnsemble
 from .trainer import build_model, resolve_device, train_network
 

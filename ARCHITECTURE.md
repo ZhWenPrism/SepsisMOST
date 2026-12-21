@@ -59,4 +59,9 @@ src/sepsis_most/
 └── evaluation/discrimination/   cause-specific concordance index used for model selection
 ```
 
+Feature loading and split validation are defined in [training/data.py](src/sepsis_most/training/data.py).
+Training-fitted statistics and frozen scoring transforms are defined in
+[training/standardisation.py](src/sepsis_most/training/standardisation.py). The
+Standardiser import from training.data remains available for existing callers and checkpoints.
+
 Entry points are in `scripts/build`, `scripts/train` and `scripts/predict`; the input files are specified in `docs/DATA_FORMAT.md`.
