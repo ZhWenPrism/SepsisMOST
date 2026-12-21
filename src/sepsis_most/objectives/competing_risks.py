@@ -23,7 +23,7 @@ def cr_nll(logits, cause, ebin, atrisk):
     """
     m = atrisk.bool()
     if m.sum() == 0:
-        return logits.sum() * 0.0
+        return logits.reshape(-1)[:0].sum()
     log_pr, logs, pre = _log_decode(logits[m])
     cz, bz = cause[m], ebin[m]
     ar = torch.arange(int(m.sum()), device=logits.device)
