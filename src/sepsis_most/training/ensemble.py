@@ -97,8 +97,13 @@ class SepsisMOSTEnsemble:
             predictions = []
             for model in self.members:
                 cif, prob = model.predict(xb, sb)
+                if cif.dtype in (torch.float16, torch.bfloat16):
+                    cif = cif.float()
+                if prob.dtype in (torch.float16, torch.bfloat16):
+                    prob = prob.float()
                 cif, prob = cif.cpu().numpy(), prob.cpu().numpy()
-                if (cif.shape != (len(xb), N_ORGANS, len(self.bin_edges))
+                if (cif.dtype.kind not in "biuf" or prob.dtype.kind not in "biuf"
+                        or cif.shape != (len(xb), N_ORGANS, len(self.bin_edges))
                         or prob.shape != (len(xb), len(ADVERSE_EVENTS))
                         or not np.isfinite(cif).all() or not np.isfinite(prob).all()):
                     raise ValueError("member predictions must be finite and align with batch rows, organs and bins")
