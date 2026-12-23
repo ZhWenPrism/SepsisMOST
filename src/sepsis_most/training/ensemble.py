@@ -20,6 +20,7 @@ from .calibration import isotonic_apply
 from .config import TrainingConfig
 from .data import Standardiser, _check_feature_dtypes
 from .trainer import build_model
+from .prediction import _MemberMean
 
 CHECKPOINT_FORMAT = "sepsis-most/1"
 
@@ -94,11 +95,16 @@ class SepsisMOSTEnsemble:
                 np.asarray(S[a:a + batch_size], np.float32))
             xb = torch.as_tensor(Xn, dtype=torch.float32, device=device)
             sb = torch.as_tensor(Sn, dtype=torch.float32, device=device)
-            predictions = []
+            cif_mean, prob_mean = _MemberMean(), _MemberMean()
             for model in self.members:
                 cif, prob = model.predict(xb, sb)
+                if cif.dtype in (torch.float16, torch.bfloat16):
+                    cif = cif.float()
+                if prob.dtype in (torch.float16, torch.bfloat16):
+                    prob = prob.float()
                 cif, prob = cif.cpu().numpy(), prob.cpu().numpy()
-                if (cif.shape != (len(xb), N_ORGANS, len(self.bin_edges))
+                if (cif.dtype.kind not in "biuf" or prob.dtype.kind not in "biuf"
+                        or cif.shape != (len(xb), N_ORGANS, len(self.bin_edges))
                         or prob.shape != (len(xb), len(ADVERSE_EVENTS))
                         or not np.isfinite(cif).all() or not np.isfinite(prob).all()):
                     raise ValueError("member predictions must be finite and align with batch rows, organs and bins")
@@ -107,9 +113,9 @@ class SepsisMOSTEnsemble:
                         or np.any(cif[..., 1:] < cif[..., :-1] - tolerance)
                         or np.any(prob < -tolerance) or np.any(prob > 1 + tolerance)):
                     raise ValueError("member predictions must be probabilities with non-decreasing organ CIFs")
-                predictions.append((cif, prob))
-            batch_cif = np.mean([c for c, _ in predictions], axis=0)
-            batch_prob = np.mean([p for _, p in predictions], axis=0)
+                cif_mean.add(cif)
+                prob_mean.add(prob)
+            batch_cif, batch_prob = cif_mean.mean(), prob_mean.mean()
             if out is None:
                 out = {
                     "cif": np.empty((len(X), *batch_cif.shape[1:]), dtype=batch_cif.dtype),

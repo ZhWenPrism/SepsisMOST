@@ -63,8 +63,19 @@ class Standardiser:
         ssd = (S[train_idx].std(0, dtype=np.float64) + 1e-6).astype(np.result_type(S.dtype, np.float32))
         return cls(mu=mu, sd=sd, smu=smu, ssd=ssd)
 
+    def _inputs(self, X, S):
+        X, S = np.asarray(X), np.asarray(S)
+        _check_feature_dtypes(X, S)
+        if (X.ndim != 3 or S.ndim != 2 or len(X) != len(S) or not X.shape[1]
+                or X.shape[2] != len(self.mu) or S.shape[1] != len(self.smu)):
+            raise ValueError("standardisation inputs must be aligned temporal and static matrices with fitted widths")
+        X = X.astype(np.result_type(X.dtype, self.mu.dtype, self.sd.dtype, np.float32), copy=False)
+        S = S.astype(np.result_type(S.dtype, self.smu.dtype, self.ssd.dtype, np.float32), copy=False)
+        return X, S
+
     def transform(self, X, S):
         """Standardise development data."""
+        X, S = self._inputs(X, S)
         return (X - self.mu) / self.sd, (S - self.smu) / self.ssd
 
     def transform_for_scoring(self, X, S):
@@ -73,6 +84,7 @@ class Standardiser:
         A missing static value is replaced with the training mean, and any
         non-finite standardised value is set to 0 (the training mean).
         """
+        X, S = self._inputs(X, S)
         S = np.where(np.isnan(S), self.smu, S)
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
             Xn, Sn = self.transform(X, S)
