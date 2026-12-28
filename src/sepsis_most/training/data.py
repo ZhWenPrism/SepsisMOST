@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from .standardisation import Standardiser, _check_feature_dtypes
+from ..archive import require_unique_arrays
 
 TEMPORAL_LABEL_KEYS = ("atrisk", "cause", "ebin", "evt", "etime", "death_h", "shock_h", "mods_h")
 
@@ -47,6 +48,8 @@ def _check_stay_alignment(temporal, static, n: int) -> None:
 def load_scoring_inputs(temporal_path, static_path) -> tuple[np.ndarray, np.ndarray]:
     """Read temporal and static features without requiring outcome labels."""
     with np.load(Path(temporal_path), allow_pickle=False) as temporal, np.load(Path(static_path), allow_pickle=False) as static:
+        require_unique_arrays(temporal)
+        require_unique_arrays(static)
         X, S = temporal["X"], static["S"]
         _check_feature_dtypes(X, S)
         if X.ndim != 3 or S.ndim != 2 or len(X) != len(S):
@@ -58,6 +61,8 @@ def load_scoring_inputs(temporal_path, static_path) -> tuple[np.ndarray, np.ndar
 def load_cohort(temporal_path, static_path) -> CohortTensors:
     """Load the temporal tensor with labels and the static matrix."""
     with np.load(Path(temporal_path), allow_pickle=False) as z, np.load(Path(static_path), allow_pickle=False) as s:
+        require_unique_arrays(z)
+        require_unique_arrays(s)
         missing = [k for k in ("X", "bin_edges") + TEMPORAL_LABEL_KEYS if k not in z.files]
         if missing or "S" not in s.files:
             raise KeyError(f"missing arrays: {missing + ([] if 'S' in s.files else ['S'])}")

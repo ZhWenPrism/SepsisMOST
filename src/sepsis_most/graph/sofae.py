@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from ..constants import GRAPH_NODES, N_ORGANS
+from ..archive import require_unique_arrays
 from .coupling import coupling_matrix
 from .embedding import spectral_embeddings
 from .relations import RelationMatrices, add_mods_onset, prune, relation_matrices
@@ -85,6 +86,7 @@ class SOFAEGraph:
     @classmethod
     def load(cls, path) -> "SOFAEGraph":
         with np.load(Path(path), allow_pickle=False) as z:
+            require_unique_arrays(z)
             nodes = tuple(str(n) for n in z["nodes"])
             if nodes != GRAPH_NODES:
                 raise ValueError("graph archive must preserve the canonical SOFAE node order")
