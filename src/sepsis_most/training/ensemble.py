@@ -33,6 +33,10 @@ class SepsisMOSTEnsemble:
             raise ValueError("the ensemble must contain at least one member")
         self.standardiser = Standardiser(**{
             name: np.array(getattr(standardiser, name), copy=True) for name in ("mu", "sd", "smu", "ssd")})
+        for name, values in (("organ_embeddings", organ_embeddings), ("coupling", coupling),
+                             ("bin_edges", bin_edges)):
+            if np.asarray(values).dtype.kind not in "biuf":
+                raise ValueError(f"{name} must contain real numeric values")
         self.organ_embeddings = np.array(organ_embeddings, dtype=np.float32, copy=True)
         self.coupling = np.array(coupling, dtype=np.float32, copy=True)
         self.bin_edges = np.array(bin_edges, dtype=float, copy=True)
