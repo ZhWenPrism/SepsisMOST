@@ -11,6 +11,8 @@ import numpy as np
 
 def isotonic_fit(x, y):
     """Pool-adjacent-violators fit; returns the sorted knots and fitted values."""
+    if np.iscomplexobj(x) or np.iscomplexobj(y):
+        raise ValueError("calibration inputs must be real")
     x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
     if x.ndim != 1 or y.shape != x.shape or not len(x):
         raise ValueError("calibration inputs must be non-empty aligned vectors")
@@ -35,6 +37,8 @@ def isotonic_fit(x, y):
 
 
 def isotonic_apply(knots_x, knots_y, x):
+    if any(np.iscomplexobj(value) for value in (knots_x, knots_y, x)):
+        raise ValueError("calibration knots and predictions must be real")
     knots_x, knots_y = np.asarray(knots_x, dtype=float), np.asarray(knots_y, dtype=float)
     if (knots_x.ndim != 1 or not len(knots_x) or knots_y.shape != knots_x.shape
             or not np.isfinite(knots_x).all() or not np.isfinite(knots_y).all()
