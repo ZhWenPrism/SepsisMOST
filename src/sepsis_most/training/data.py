@@ -72,13 +72,18 @@ def load_cohort(temporal_path, static_path) -> CohortTensors:
         if not np.isfinite(X).all() or not np.isfinite(S).all():
             raise ValueError("X and S must contain finite training features")
         _check_stay_alignment(z, s, n)
-        edges = z["bin_edges"].astype(float)
+        raw_edges = z["bin_edges"]
+        if raw_edges.dtype.kind not in "biuf":
+            raise ValueError("bin_edges must contain real numeric values")
+        edges = raw_edges.astype(float)
         if (edges.ndim != 1 or not edges.size or not np.isfinite(edges).all()
                 or (edges <= 0).any() or (np.diff(edges) <= 0).any()):
             raise ValueError("bin_edges must be finite, positive and strictly increasing")
         labels = {key: z[key] for key in TEMPORAL_LABEL_KEYS}
         for key in TEMPORAL_LABEL_KEYS:
             values = labels[key]
+            if values.dtype.kind not in "biuf":
+                raise ValueError(f"{key} must contain real numeric values")
             expected = (n,) if key in ("death_h", "shock_h", "mods_h") else (n, 6)
             if values.shape != expected:
                 raise ValueError(f"{key} must have shape {expected}")
