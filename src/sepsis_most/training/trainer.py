@@ -104,8 +104,12 @@ def train_network(seed: int, Xn: np.ndarray, Sn: np.ndarray, data: CohortTensors
             for b in batches(val_idx, False):
                 bb = torch.tensor(b).to(device)
                 cr = model(Xt[bb], St[bb])["cr_logits"]
-                cv.append(torch.stack([cumulative_incidence(cr[:, k])[:, -1]
-                                       for k in range(N_ORGANS)], 1).cpu().numpy())
+                predictions = torch.stack([cumulative_incidence(cr[:, k])[:, -1]
+                                           for k in range(N_ORGANS)], 1)
+                if (predictions.shape != (len(bb), N_ORGANS) or predictions.is_complex()
+                        or not torch.isfinite(predictions).all()):
+                    raise ValueError("validation predictions must be finite real CIFs aligned with rows and organs")
+                cv.append(predictions.cpu().numpy())
         cv = np.concatenate(cv)
         vc = mean_cause_specific_cindex(cv, data.etime[val_idx], data.evt[val_idx],
                                         data.atrisk[val_idx])
