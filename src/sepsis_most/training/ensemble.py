@@ -133,44 +133,13 @@ class SepsisMOSTEnsemble:
         return out
 
     def save(self, path) -> None:
-        st = self.standardiser
-        state = {
-            "format": CHECKPOINT_FORMAT,
-            "config": self.config.to_dict(),
-            "states": [{k: v.detach().cpu() for k, v in m.state_dict().items()} for m in self.members],
-            "n_features": int(st.mu.shape[0]), "n_static": int(st.smu.shape[0]),
-            "standardiser": {k: torch.from_numpy(np.asarray(getattr(st, k)))
-                             for k in ("mu", "sd", "smu", "ssd")},
-            "organ_embeddings": torch.from_numpy(self.organ_embeddings),
-            "coupling": torch.from_numpy(self.coupling),
-            "bin_edges": torch.from_numpy(self.bin_edges),
-            "isotonic": None if self.isotonic is None else
-            [(torch.from_numpy(np.asarray(kx)), torch.from_numpy(np.asarray(ky))) for kx, ky in self.isotonic],
-        }
-        path = Path(path)
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}.",
-                                             suffix=".tmp", delete=False) as handle:
-                temporary = Path(handle.name)
-            torch.save(state, temporary)
-            temporary.replace(path)
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
+        from .checkpoint import save_ensemble
+
+        save_ensemble(self, path, format_name=CHECKPOINT_FORMAT)
 
     @classmethod
     def load(cls, path, device: str = "cpu") -> "SepsisMOSTEnsemble":
-        ck = torch.load(Path(path), map_location="cpu", weights_only=True)
-        if ck.get("format") != CHECKPOINT_FORMAT:
-            raise ValueError(f"unsupported checkpoint format: {ck.get('format')}")
-        cfg = TrainingConfig.from_dict(ck["config"])
-        st = Standardiser(**{k: v.numpy() for k, v in ck["standardiser"].items()})
-        emb, coup, edges = ck["organ_embeddings"].numpy(), ck["coupling"].numpy(), ck["bin_edges"].numpy()
-        members = []
-        for state in ck["states"]:
-            model = build_model(ck["n_features"], ck["n_static"], len(edges), emb, coup, cfg)
-            model.load_state_dict(state)
-            members.append(model.to(device).eval())
-        iso = None if ck["isotonic"] is None else [(kx.numpy(), ky.numpy()) for kx, ky in ck["isotonic"]]
-        return cls(members, st, emb, coup, edges, cfg, iso)
+        from .checkpoint import load_ensemble
+
+        return load_ensemble(path, device, ensemble_type=cls, model_factory=build_model,
+                             format_name=CHECKPOINT_FORMAT)
