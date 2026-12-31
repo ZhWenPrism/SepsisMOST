@@ -15,6 +15,9 @@ import torch.nn.functional as F
 
 
 def _log_decode(logits):
+    if (not isinstance(logits, torch.Tensor) or logits.ndim < 2
+            or logits.shape[-1] != 3 or logits.shape[-2] < 1 or not logits.is_floating_point()):
+        raise ValueError("competing-risk logits must have shape (*, K, 3) with K positive and real floating values")
     if logits.dtype in (torch.float16, torch.bfloat16):
         logits = logits.float()
     log_pr = F.log_softmax(logits, dim=-1)
