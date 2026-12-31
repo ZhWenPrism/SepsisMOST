@@ -8,6 +8,9 @@ organ and then over the organs that have at least one event in the batch.
 """
 from __future__ import annotations
 
+from math import isfinite
+from numbers import Real
+
 import torch
 
 from ..constants import N_ORGANS
@@ -15,6 +18,8 @@ from ..constants import N_ORGANS
 
 def ranking_loss(cif_h, etime, evt, atrisk, sigma: float = 0.1):
     """cif_h: (B, 6) CIF at the horizon; etime, evt, atrisk: (B, 6)."""
+    if isinstance(sigma, bool) or not isinstance(sigma, Real) or not isfinite(sigma) or sigma <= 0:
+        raise ValueError("sigma must be finite and positive")
     if cif_h.dtype in (torch.float16, torch.bfloat16):
         cif_h = cif_h.float()
     loss = cif_h.reshape(-1)[:0].sum()
