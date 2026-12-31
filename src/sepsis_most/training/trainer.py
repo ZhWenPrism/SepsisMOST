@@ -18,6 +18,7 @@ from ..model import SepsisMOST, cumulative_incidence
 from ..objectives import joint_objective
 from .augment import jitter
 from .batching import CohortBatches
+from .validation import validation_cindex
 from .config import TrainingConfig
 from .data import CohortTensors, validate_split_indices
 
@@ -84,23 +85,9 @@ def train_network(seed: int, Xn: np.ndarray, Sn: np.ndarray, data: CohortTensors
         sched.step()
 
         # model selection on the validation mean C-index of the 7-day CIF
-        model.eval()
-        with torch.no_grad():
-            cv = []
-            for b in source.indices(val_idx, oc.batch_size, False, rng):
-                bb, xb, sb = source.features(b, device)
-                cr = model(xb, sb)["cr_logits"]
-                predictions = torch.stack([cumulative_incidence(cr[:, k])[:, -1]
-                                           for k in range(N_ORGANS)], 1)
-                if (predictions.shape != (len(bb), N_ORGANS) or predictions.is_complex()
-                        or not torch.isfinite(predictions).all()):
-                    raise ValueError("validation predictions must be finite real CIFs aligned with rows and organs")
-                cv.append(predictions.cpu().numpy())
-        cv = np.concatenate(cv)
-        vc = mean_cause_specific_cindex(cv, data.etime[val_idx], data.evt[val_idx],
-                                        data.atrisk[val_idx])
-        if not np.isfinite(vc):
-            raise ValueError("validation mean C-index is not finite; model selection requires comparable event pairs")
+        vc = validation_cindex(model, source,
+                               source.indices(val_idx, oc.batch_size, False, rng), data, val_idx, device,
+                               metric=mean_cause_specific_cindex, decode=cumulative_incidence)
         history.append(vc)
         if log:
             log(f"seed {seed} epoch {epoch:2d} validation mean C-index {vc:.4f}")
