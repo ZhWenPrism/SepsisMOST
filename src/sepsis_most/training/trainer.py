@@ -17,6 +17,7 @@ from ..evaluation.discrimination import mean_cause_specific_cindex
 from ..model import SepsisMOST, cumulative_incidence
 from ..objectives import joint_objective
 from .augment import jitter
+from .batching import CohortBatches
 from .config import TrainingConfig
 from .data import CohortTensors, validate_split_indices
 
@@ -62,33 +63,18 @@ def train_network(seed: int, Xn: np.ndarray, Sn: np.ndarray, data: CohortTensors
     opt = torch.optim.AdamW(model.parameters(), lr=oc.learning_rate, weight_decay=oc.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, oc.epochs)
 
-    cause = torch.tensor(data.cause)
-    ebin = torch.tensor(data.ebin)
-    atr = torch.tensor(data.atrisk)
-    evt = torch.tensor(data.evt)
-    etime = torch.tensor(data.etime)
-    events = torch.tensor(data.events).float()
-    Xt, St = torch.tensor(Xn), torch.tensor(Sn)
-
-    def batches(ids, shuffle):
-        ids = ids.copy()
-        if shuffle:
-            rng.shuffle(ids)
-        for i in range(0, len(ids), oc.batch_size):
-            yield ids[i:i + oc.batch_size]
+    source = CohortBatches(Xn, Sn, data)
 
     best, best_state, bad, history = -1, None, 0, []
     for epoch in range(1, oc.epochs + 1):
         model.train()
-        for b in batches(train_idx, True):
-            bb = torch.tensor(b)
-            xb, sb = Xt[bb].to(device), St[bb].to(device)
+        for b in source.indices(train_idx, oc.batch_size, True, rng):
+            bb, xb, sb = source.features(b, device)
             sofa_mean = xb[:, :, :N_ORGANS].mean(1)              # un-augmented SOFA-2 domain scores
             if cfg.augmentation.jitter > 0:
                 xb, sb = jitter(xb, sb, cfg.augmentation.jitter)
             out = model(xb, sb)
-            loss = joint_objective(out, cause[bb].to(device), ebin[bb].to(device), atr[bb].to(device), etime[bb].to(device), evt[bb].to(device),
-                                   events[bb].to(device), sofa_mean, cfg.loss)
+            loss = joint_objective(out, *source.targets(bb, device), sofa_mean, cfg.loss)
             if not torch.isfinite(loss):
                 raise ValueError("training loss must be finite")
             opt.zero_grad()
@@ -101,9 +87,9 @@ def train_network(seed: int, Xn: np.ndarray, Sn: np.ndarray, data: CohortTensors
         model.eval()
         with torch.no_grad():
             cv = []
-            for b in batches(val_idx, False):
-                bb = torch.tensor(b)
-                cr = model(Xt[bb].to(device), St[bb].to(device))["cr_logits"]
+            for b in source.indices(val_idx, oc.batch_size, False, rng):
+                bb, xb, sb = source.features(b, device)
+                cr = model(xb, sb)["cr_logits"]
                 predictions = torch.stack([cumulative_incidence(cr[:, k])[:, -1]
                                            for k in range(N_ORGANS)], 1)
                 if (predictions.shape != (len(bb), N_ORGANS) or predictions.is_complex()
